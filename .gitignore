@@ -1,0 +1,14 @@
+.angular
+**.pyc
+.secret
+.venv
+**.vscode
+
+AGENTS.md
+data
+dist
+**egg-info
+node_modules
+
+/deploy/ansible/inventory.yaml
+/scripts/

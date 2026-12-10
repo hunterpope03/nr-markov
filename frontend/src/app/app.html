@@ -1,0 +1,314 @@
+<div class="shell">
+  <header class="topbar">
+    <a class="brand" routerLink="/locations" aria-label="NR Markov home">
+      <span class="brand-mark" aria-hidden="true">N</span>
+      <span class="brand-name">NR <span>MARKOV</span></span>
+    </a>
+
+    <nav class="tabs" aria-label="Data">
+      <a
+        class="tab"
+        [class.active]="activeDataSet() === 'locations'"
+        [attr.aria-current]="activeDataSet() === 'locations' ? 'page' : null"
+        routerLink="/locations"
+      >
+        Locations
+      </a>
+      <a
+        class="tab"
+        [class.active]="activeDataSet() === 'berth-steps'"
+        [attr.aria-current]="activeDataSet() === 'berth-steps' ? 'page' : null"
+        routerLink="/berth-steps"
+      >
+        Berth Steps
+      </a>
+      <a
+        class="tab"
+        [class.active]="activeDataSet() === 'movements'"
+        [attr.aria-current]="activeDataSet() === 'movements' ? 'page' : null"
+        routerLink="/movements"
+      >
+        Movements
+      </a>
+      <a
+        class="tab"
+        [class.active]="activeDataSet() === 'transitions'"
+        [attr.aria-current]="activeDataSet() === 'transitions' ? 'page' : null"
+        routerLink="/transitions"
+      >
+        Transitions
+      </a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="data-view">
+      <div class="page-heading">
+        <div>
+          <div class="eyebrow">{{ activeDataSet() === 'movements' || activeDataSet() === 'transitions' ? 'MOVEMENT DATA' : 'REFERENCE DATA' }}</div>
+          <h1>{{ activeDataSet() === 'locations' ? 'Locations' : activeDataSet() === 'berth-steps' ? 'Berth Steps' : activeDataSet() === 'movements' ? 'Movements' : 'Transitions' }}</h1>
+          <p class="page-description">
+            {{ activeDataSet() === 'locations'
+              ? 'Location IDs and their associated site records.'
+              : activeDataSet() === 'berth-steps'
+                ? 'SMART berth steps and their reporting points.'
+                : activeDataSet() === 'movements'
+                  ? 'Stored train movements. Pages are not ordered by time.'
+                  : 'Observed next-location probabilities. Loading or refreshing scans the movements table.' }}
+          </p>
+        </div>
+        @if (activeDataSet() === 'locations') {
+          <div class="actions">
+            <button class="primary-button" type="button" (click)="refreshLocations()" [disabled]="locationsLoading()">
+              Refresh
+            </button>
+          </div>
+        } @else if (activeDataSet() === 'berth-steps') {
+          <div class="actions">
+            <button class="primary-button" type="button" (click)="refreshBerthSteps()" [disabled]="berthStepsLoading()">
+              Refresh
+            </button>
+          </div>
+        } @else if (activeDataSet() === 'movements') {
+          <div class="actions">
+            <button class="primary-button" type="button" (click)="loadMovements()" [disabled]="movementsLoading()">
+              Refresh
+            </button>
+          </div>
+        } @else {
+          <div class="actions">
+            <button class="primary-button" type="button" (click)="loadTransitions()" [disabled]="transitionsLoading()">
+              Refresh
+            </button>
+          </div>
+        }
+      </div>
+
+      @if (
+        (activeDataSet() === 'locations' && locations() && !locationsLoading() && !locationsError()) ||
+        (activeDataSet() === 'berth-steps' && berthSteps() && !berthStepsLoading() && !berthStepsError()) ||
+        (activeDataSet() === 'movements' && movements() && !movementsLoading() && !movementsError()) ||
+        (activeDataSet() === 'transitions' && transitions() && !transitionsLoading() && !transitionsError())
+      ) {
+        <label class="search-control">
+          <span aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            [attr.aria-label]="'Search ' + activeDataSet().replace('-', ' ')"
+            [placeholder]="activeDataSet() === 'locations'
+              ? 'Search location ID, site name, or identifier'
+              : activeDataSet() === 'berth-steps'
+                ? 'Search TD, berths, location ID, or reporting point'
+                : activeDataSet() === 'movements'
+                  ? 'Search location ID'
+                  : 'Search origin or destination location ID or name'"
+            [value]="searchTerm()"
+            (input)="updateSearch($event)"
+          />
+          @if (searchTerm()) {
+            <button class="clear-search" type="button" (click)="clearSearch()">Clear</button>
+          }
+        </label>
+
+        <div class="data-summary">
+          <strong>{{ currentPageRange() }}</strong>
+          <span>
+            of {{ currentPageTotal() }}
+            {{ activeDataSet() === 'locations' ? 'matching location IDs'
+              : activeDataSet() === 'berth-steps' ? 'matching berth steps'
+              : activeDataSet() === 'movements' ? 'matching movements in the loaded batch'
+              : 'matching origin locations' }}
+          </span>
+          @if (activeDataSet() === 'locations') {
+            <span class="summary-detail">{{ siteCount() }} site records</span>
+          } @else if (activeDataSet() === 'berth-steps') {
+            <span class="summary-detail">{{ reportingPointCount() }} reporting points</span>
+          }
+          <div class="pagination-controls">
+            <button type="button" class="secondary-button" [disabled]="!hasPreviousPage()" (click)="previousPage()">Previous 50</button>
+            <button type="button" class="secondary-button" [disabled]="!hasNextPage()" (click)="nextPage()">Next 50</button>
+          </div>
+        </div>
+        @if (activeDataSet() === 'movements') {
+          <p class="search-note">Search only includes the loaded batch. Use the pagination buttons to browse other batches.</p>
+        }
+      }
+
+      @if (activeDataSet() === 'locations') {
+        @if (locationsLoading()) {
+          <div class="message-card" role="status">Loading locations…</div>
+        } @else if (locationsError()) {
+          <div class="message-card error-card" role="alert">
+            <span>{{ locationsError() }}</span>
+          </div>
+        } @else if (locations()) {
+          @if (filteredLocationGroups().length === 0) {
+            <div class="message-card">No locations match this search.</div>
+          } @else {
+            <div class="resource-list">
+              @for (group of visibleLocationGroups(); track group[0]) {
+                <article class="resource-card">
+                  <header class="resource-heading">
+                    <div>
+                      <span class="resource-kind">Location ID</span>
+                      <h2>{{ group[0] }}</h2>
+                    </div>
+                    <span class="count">{{ group[1].sites.length }} sites</span>
+                  </header>
+                  <div class="record-list">
+                    @for (site of group[1].sites; track $index) {
+                      <section class="record-card">
+                        <h3>{{ site.name || 'Unnamed site' }}</h3>
+                        <dl class="field-grid">
+                          <div><dt>Ticketing ID</dt><dd>{{ site.ticketing_id }}</dd></div>
+                          <div><dt>Passenger ID</dt><dd>{{ site.passenger_id || '—' }}</dd></div>
+                          <div><dt>International ID</dt><dd>{{ site.international_id || '—' }}</dd></div>
+                          <div><dt>Timetable ID</dt><dd>{{ site.timetable_id || '—' }}</dd></div>
+                        </dl>
+                      </section>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        }
+      } @else if (activeDataSet() === 'berth-steps') {
+        @if (berthStepsLoading()) {
+          <div class="message-card" role="status">Loading berth steps…</div>
+        } @else if (berthStepsError()) {
+          <div class="message-card error-card" role="alert">
+            <span>{{ berthStepsError() }}</span>
+          </div>
+        } @else if (berthSteps()) {
+          @if (filteredBerthStepGroups().length === 0) {
+            <div class="message-card">No berth steps match this search.</div>
+          } @else {
+            <div class="resource-list">
+              @for (group of visibleBerthStepGroups(); track group[0]) {
+                <article class="resource-card">
+                  <header class="resource-heading">
+                    <div>
+                      <span class="resource-kind">TD · FROM BERTH · TO BERTH</span>
+                      <h2>{{ group[0] }}</h2>
+                    </div>
+                    <span class="count">{{ group[1].reporting_points.length }} reporting points</span>
+                  </header>
+                  <div class="record-list">
+                    @for (point of group[1].reporting_points; track $index) {
+                      <section class="record-card">
+                        <h3>{{ point.station_name || point.location_id }}</h3>
+                        <dl class="field-grid">
+                          <div><dt>Location ID</dt><dd>{{ point.location_id }}</dd></div>
+                          <div><dt>Step type</dt><dd>{{ point.step_type }}</dd></div>
+                          <div><dt>From berth</dt><dd>{{ point.from_berth || '—' }}</dd></div>
+                          <div><dt>To berth</dt><dd>{{ point.to_berth || '—' }}</dd></div>
+                          <div><dt>Event</dt><dd>{{ point.event || '—' }}</dd></div>
+                          <div><dt>Platform</dt><dd>{{ point.platform || '—' }}</dd></div>
+                          <div><dt>From line</dt><dd>{{ point.from_line || '—' }}</dd></div>
+                          <div><dt>To line</dt><dd>{{ point.to_line || '—' }}</dd></div>
+                          <div><dt>Berth offset</dt><dd>{{ point.berth_offset }}</dd></div>
+                          <div><dt>Route</dt><dd>{{ point.route || '—' }}</dd></div>
+                          <div><dt>Train describer</dt><dd>{{ point.train_describer || '—' }}</dd></div>
+                          <div><dt>Station name</dt><dd>{{ point.station_name || '—' }}</dd></div>
+                          <div class="wide-field"><dt>Comment</dt><dd>{{ point.comment || '—' }}</dd></div>
+                        </dl>
+                      </section>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        }
+      } @else if (activeDataSet() === 'movements') {
+        @if (movementsLoading()) {
+          <div class="message-card" role="status">Loading movements…</div>
+        } @else if (movementsError()) {
+          <div class="message-card error-card" role="alert">{{ movementsError() }}</div>
+        } @else if (movements()) {
+          @if (filteredMovementGroups().length === 0) {
+            <div class="message-card">{{ searchTerm() ? 'No movements match this search in the loaded batch.' : 'No movements in the loaded batch.' }}</div>
+          } @else {
+            <div class="resource-list">
+              @for (group of visibleMovementGroups(); track group[0]) {
+                <article class="resource-card">
+                  <header class="resource-heading">
+                    <div>
+                      <span class="resource-kind">Movement ID</span>
+                      <h2>{{ group[0] }}</h2>
+                    </div>
+                  </header>
+                  <div class="record-list">
+                    <section class="record-card">
+                      <h3>{{ group[1].event_type }} · {{ group[1].train_id }}</h3>
+                      <dl class="field-grid">
+                        <div><dt>Location ID</dt><dd>{{ group[1].location_stanox }}</dd></div>
+                        <div><dt>Next location ID</dt><dd>{{ group[1].next_location_stanox || '—' }}</dd></div>
+                        <div><dt>Actual time (UTC)</dt><dd>{{ group[1].timestamp_ms | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC' }}</dd></div>
+                        <div><dt>Planned time (UTC)</dt><dd>{{ group[1].planned_timestamp_ms | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC' }}</dd></div>
+                        <div><dt>Platform</dt><dd>{{ group[1].platform || '—' }}</dd></div>
+                        <div><dt>Direction</dt><dd>{{ group[1].direction || '—' }}</dd></div>
+                        <div><dt>Line</dt><dd>{{ group[1].line || '—' }}</dd></div>
+                        <div><dt>Route</dt><dd>{{ group[1].route || '—' }}</dd></div>
+                        <div><dt>TOC ID</dt><dd>{{ group[1].toc_id || '—' }}</dd></div>
+                        <div><dt>Train service code</dt><dd>{{ group[1].train_service_code || '—' }}</dd></div>
+                        <div><dt>Division code</dt><dd>{{ group[1].division_code || '—' }}</dd></div>
+                        <div><dt>Variation minutes</dt><dd>{{ group[1].variation_minutes ?? '—' }}</dd></div>
+                        <div><dt>Variation status</dt><dd>{{ group[1].variation_status || '—' }}</dd></div>
+                        <div><dt>Train terminated</dt><dd>{{ group[1].train_terminated ? 'Yes' : 'No' }}</dd></div>
+                        <div><dt>Delay monitoring point</dt><dd>{{ group[1].delay_monitoring_point ? 'Yes' : 'No' }}</dd></div>
+                        <div><dt>Received (UTC)</dt><dd>{{ group[1].received_at | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC' }}</dd></div>
+                        <div><dt>Feed</dt><dd>{{ group[1].feed }}</dd></div>
+                      </dl>
+                    </section>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        }
+      } @else {
+        @if (transitionsLoading()) {
+          <div class="message-card" role="status">Loading transitions…</div>
+        } @else if (transitionsError()) {
+          <div class="message-card error-card" role="alert">{{ transitionsError() }}</div>
+        } @else if (transitions()) {
+          @if (filteredTransitionGroups().length === 0) {
+            <div class="message-card">{{ searchTerm() ? 'No transitions match this search.' : 'No transitions available yet.' }}</div>
+          } @else {
+            <div class="resource-list">
+              @for (group of visibleTransitionGroups(); track group.id) {
+                <article class="resource-card">
+                  <header class="resource-heading">
+                    <div>
+                      <span class="resource-kind">Origin location ID</span>
+                      <h2>{{ group.id }}</h2>
+                      @if (locationNames(group.id); as names) {
+                        <p class="location-name">{{ names }}</p>
+                      }
+                    </div>
+                    <span class="count">{{ group.destinations.length }} destinations</span>
+                  </header>
+                  <div class="record-list">
+                    @for (destination of group.destinations; track destination[0]; let first = $first) {
+                      <section class="record-card">
+                        <h3>{{ destination[0] }}{{ first ? ' · Most likely next location' : '' }}</h3>
+                        @if (locationNames(destination[0]); as names) {
+                          <p class="location-name">{{ names }}</p>
+                        }
+                        <dl class="field-grid">
+                          <div><dt>Probability</dt><dd>{{ destination[1] * 100 | number:'1.0-0' }}%</dd></div>
+                        </dl>
+                      </section>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        }
+      }
+    </section>
+  </main>
+</div>

@@ -1,0 +1,2 @@
+- import_playbook: playbooks/configure.yaml
+- import_playbook: playbooks/deploy.yaml

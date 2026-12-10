@@ -1,0 +1,66 @@
+#!/usr/bin/env bash 
+
+
+set -eou pipefail
+
+
+ANSIBLE_DIR="deploy/ansible"
+INVENTORY_FILE="$ANSIBLE_DIR/inventory.yaml"
+SITE_FILE="$ANSIBLE_DIR/site.yaml"
+CONFIGURE_FILE="$ANSIBLE_DIR/playbooks/configure.yaml"
+DEPLOY_FILE="$ANSIBLE_DIR/playbooks/deploy.yaml"
+
+
+cd "$(dirname "$0")"/..
+
+
+help() {
+    echo "
+    nr-markov
+
+    COMMANDS: 
+        help
+        ping
+        configure -c|--check
+        configure
+        deploy -c|--check
+        deploy
+        site -c|--check
+        site
+"
+}
+
+
+case "$@" in
+    "help")
+        help
+        ;;
+    "ping")
+        ansible -i "$INVENTORY_FILE" nr_markov -m ping
+        ;;
+    "configure -c" | "configure --check") 
+        ansible-playbook -i "$INVENTORY_FILE" deploy/ansible/playbooks/configure.yaml --check
+        ;;
+    "configure")
+        ansible-playbook -i "$INVENTORY_FILE" deploy/ansible/playbooks/configure.yaml
+        ;;
+    "deploy -c" | "deploy --check")
+        ansible-playbook -i "$INVENTORY_FILE" deploy/ansible/playbooks/deploy.yaml --check
+        ;;
+    "deploy")
+        ansible-playbook -i "$INVENTORY_FILE" deploy/ansible/playbooks/deploy.yaml
+        ;;
+    "site -c" | "site --check")
+        ansible-playbook -i "$INVENTORY_FILE" "$SITE_FILE" --check
+        ;;
+    "site")
+        ansible-playbook -i "$INVENTORY_FILE" "$SITE_FILE"
+        ;;
+    "")
+        help
+        ;;
+    *)
+        echo "invalid command: $@"
+        exit 1
+        ;;
+esac

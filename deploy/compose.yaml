@@ -1,0 +1,19 @@
+services:
+  backend:
+    build: ../backend
+    image: nr-markov-backend
+    platform: linux/amd64
+    env_file:
+      - path: .secret
+        required: True
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build: ../frontend
+    image: nr-markov-frontend
+    platform: linux/amd64
+    ports:
+      - "80:80"
+    restart: unless-stopped

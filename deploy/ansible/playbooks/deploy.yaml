@@ -1,0 +1,60 @@
+- hosts: nr_markov
+  become: true
+  tasks:
+    - name: Build Images
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ project_directory }}/deploy"
+          - -f
+          - "{{ docker_compose_src }}"
+          - build
+      delegate_to: localhost
+      become: false
+      changed_when: true
+
+    - name: Ship Images
+      ansible.builtin.shell: >
+        set -o pipefail && docker save nr-markov-backend nr-markov-frontend | ssh -i {{ ansible_ssh_private_key_file | quote }} {{ (ansible_user ~ '@' ~ ansible_host) | quote }} docker load
+      args:
+        executable: /bin/bash
+      delegate_to: localhost
+      become: false
+      changed_when: true
+
+    - name: Copy Docker Compose
+      ansible.builtin.copy:
+        src: "{{ docker_compose_src }}"
+        dest: "{{ docker_compose_dest }}"
+        owner: "{{ ansible_user }}"
+        mode: "0644"
+
+    - name: Start Containers
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_directory }}"
+        files: [compose.yaml]
+        state: present
+        build: never
+        pull: never
+
+    - name: Check Frontend
+      ansible.builtin.uri:
+        url: http://localhost/
+        method: GET
+        status_code: 200
+      register: frontend
+      retries: 10
+      delay: 3
+      until: frontend.status | default(0) == 200
+
+    - name: Check Backend
+      ansible.builtin.uri:
+        url: http://localhost:8000/openapi.json
+        method: GET
+        status_code: 200
+      register: backend
+      retries: 10
+      delay: 3
+      until: backend.status | default(0) == 200
